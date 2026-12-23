@@ -1,0 +1,7 @@
+interface:
+  display_name: "Claude"
+  short_description: "Continue this chat's work with Claude Code"
+  default_prompt: "$claude continue the work from here."
+
+policy:
+  allow_implicit_invocation: false

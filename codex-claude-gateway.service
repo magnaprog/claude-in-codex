@@ -1,0 +1,12 @@
+[Unit]
+Description=Adds Claude models to Codex's /model menu (switch: claude-in-codex on|off)
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 -B %h/.codex/skills/claude/scripts/claude_gateway.py
+Environment="PATH=%h/.local/bin:%h/.bun/bin:%h/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=default.target
