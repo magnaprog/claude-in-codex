@@ -7,6 +7,8 @@ ExecStart=/usr/bin/python3 -B %h/.codex/skills/claude/scripts/claude_gateway.py
 Environment="PATH=%h/.local/bin:%h/.bun/bin:%h/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"
 Restart=always
 RestartSec=1
+# GPT waits for the restart too, so do not give a stuck leftover command the default 90 s.
+TimeoutStopSec=15
 
 [Install]
 WantedBy=default.target

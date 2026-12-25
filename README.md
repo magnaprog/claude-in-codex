@@ -15,7 +15,7 @@ set up and connected, and the Python package `zstandard`.
 ./uninstall.sh
 ```
 
-Tested on Ubuntu 24.04 with Codex 0.179.0, app-server daemon 0.180.0,
+Tested on Ubuntu 24.04 with Codex 0.180.0 (also open 0.179.0 windows),
 Claude Code 2.1.357 and codex-chatgpt-web 5.0.8.
 
 ## Use
@@ -50,12 +50,24 @@ codex -> gateway (port from config.toml) -> codex-chatgpt-web (neighbour port) -
   goes back in codex-chatgpt-web's plain-text format, which GPT models can read.
 - **Only Codex can start Claude.** Requests need Codex's own login token. A read-only
   Codex chat gives Claude no write access; a full-access chat uses your Claude settings.
+- **A lost login repairs itself.** All Codex windows share one background service, and it
+  does not notice `codex login`. When a message arrives without a login, the gateway makes
+  the service read `auth.json` again. A Claude chat then asks you to send the message again.
+- **Claude's background agents can finish.** The turn stays open until they are done. Claude
+  Code alone would stop them after 10 minutes. Esc still ends the turn.
 
 ## Limits
 
 - If the gateway stops, GPT stops too. systemd restarts it after 1 second, and
   `claude-in-codex off` removes it from the path.
 - Claude's edits do not appear as Codex diffs, and pasted images do not reach Claude.
+- **Never open a chat's Claude session in a second window.** The two would split the work,
+  and closing that window later takes the chat back to where the window was. For a separate
+  copy, use `claude --resume <chat id> --fork-session`.
+- After a Claude usage limit resets, continue the chat yourself. unsnooze would open such a
+  second window, so the gateway cancels its resume for that chat.
+- Sending a message while Claude works stops its background agents. Their work so far is
+  saved, and Claude can resume them.
 - Chats compacted by Claude need codex-chatgpt-web to stay connected, because OpenAI
   cannot read that summary format directly.
 - It reads Codex's internal files, so a Codex update can break it. Start with
@@ -72,5 +84,6 @@ codex -> gateway (port from config.toml) -> codex-chatgpt-web (neighbour port) -
 | `skill/scripts/route.py` | `claude-in-codex on`, `off`, `status` |
 | `skill/SKILL.md` | The `$claude` skill |
 
-To test changes, use a separate `CODEX_HOME` and `CODEX_CHATGPT_WEB_HOME` with a stand-in
-server. Real GPT turns cost usage, and blind keystrokes can open real chats.
+`python3 tests/test_login.py` checks the login handling. To test other changes, use a
+separate `CODEX_HOME` and `CODEX_CHATGPT_WEB_HOME` with a stand-in server. Real GPT turns
+cost usage, and blind keystrokes can open real chats.

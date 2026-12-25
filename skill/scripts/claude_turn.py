@@ -14,6 +14,7 @@ import fcntl
 import glob
 import json
 import os
+import shutil
 import signal
 import sqlite3
 import subprocess
@@ -30,7 +31,9 @@ STATE_ROOT = HOME / ".local/state/codex-claude"
 CLAUDE = HOME / ".local/bin/claude"
 INLINE_CHARS = 120_000  # about 30k tokens; the rest stays in transcript.md
 MARKERS = (b'"UserMessage"', b'"AgentMessage"', b'"user_message"', b'"agent_message"')
-Turn = namedtuple("Turn", "command prompt cwd commit release")
+Turn = namedtuple("Turn", "command prompt cwd commit failed release")
+# Claude Code otherwise stops its own background agents 10 minutes after its last message.
+os.environ.setdefault("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS", "0")
 
 
 def rollout_for(segment):
@@ -133,6 +136,20 @@ def stop_with_parent():
     ctypes.CDLL(None).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
 
 
+def stay_in_codex(thread):
+    """Keep unsnooze, if installed, from reopening this session in a window of its own.
+
+    It does that when a usage limit resets. Two programs on one session split the work, and
+    closing the extra window later takes the chat back to where that window was.
+    """
+    if shutil.which("unsnooze"):
+        # Its watcher needs up to 30 s to note the stop, and only a noted stop can be cancelled.
+        subprocess.Popen(
+            ["sh", "-c", 'sleep 45; exec unsnooze cancel "$0"', thread], start_new_session=True,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+
+
 SUMMARY_REQUEST = (
     "Codex is compacting this chat. Do not continue the work and do not change anything. "
     "Reply only with a handoff summary that lets another model continue: the user's requests "
@@ -211,7 +228,7 @@ def build_prompt(chain, rows, seen, rewound, transcript, message=""):
 def prepare(thread, message="", model=None, effort=None, options=(), wait=0, compact=False):
     """Return the Claude command for this chat's next turn.
 
-    Call commit() if it succeeds, and release() in any case. `wait` is how many seconds
+    Call commit() or failed(), and release() in any case. `wait` is how many seconds
     an earlier turn that is being stopped gets to finish. `compact` shrinks Claude's
     session instead, which needs one that exists; without one the message is sent.
     """
@@ -266,7 +283,7 @@ def prepare(thread, message="", model=None, effort=None, options=(), wait=0, com
         pending.write_text(json.dumps({"seen": last, "chain": chain, "effort": effort}))
         pending.replace(state_file)
 
-    return Turn(command, prompt, cwd, commit, lock.close)
+    return Turn(command, prompt, cwd, commit, lambda: stay_in_codex(thread), lock.close)
 
 
 def main():
@@ -296,6 +313,7 @@ def main():
         start_new_session=True, preexec_fn=stop_with_parent,
     )
     if result.returncode:
+        turn.failed()
         sys.exit(result.returncode if result.returncode > 0 else 128 - result.returncode)
     turn.commit()
 

@@ -245,7 +245,8 @@ def prepare(thread, body, metadata):
         command = [str(claude_turn.CLAUDE), "-p", "--no-session-persistence", *options, "--model", body["model"]]
         cwd = re.search(r"<cwd>(.*?)</cwd>", prompt)
         cwd = cwd[1] if cwd and os.path.isdir(cwd[1]) else os.path.expanduser("~")
-        return claude_turn.Turn(command + (["--effort", effort] if effort else []), prompt, cwd, lambda: None, lambda: None)
+        command += ["--effort", effort] if effort else []
+        return claude_turn.Turn(command, prompt, cwd, *[lambda: None] * 3)
     users = [text for _, role, text in claude_turn.messages(chain[-1:]) if role == "User"]
     if any(message and (message in text or text in message) for text in users[-3:]):
         message = ""  # already recorded in the chat, so it is sent from there
@@ -398,6 +399,7 @@ async def run_claude(stream, turn, tokens, quiet=False):
                 result = event
         code = await process.wait()
         if code or not result or result.get("is_error"):
+            turn.failed()
             detail = (result or {}).get("result") or (await errors).decode(errors="replace").strip()[-600:]
             return await stream.fail(f"Claude: {detail or f'stopped with exit code {code}'}")
         turn.commit()
@@ -446,14 +448,51 @@ async def claude(reader, writer, fields, body, compacting):
     await first_done(work(), heartbeat(), reader.read())
 
 
-def authorized(fields):
-    """Claude can edit files, so accept only Codex itself, proven by its own login token."""
-    with open(claude_turn.CODEX_HOME / "auth.json") as handle:
-        token = (json.load(handle).get("tokens") or {}).get("access_token") or ""
-    return bool(token) and hmac.compare_digest(fields.get("authorization", "").encode(), f"Bearer {token}".encode())
+def login_token():
+    """The token of the Codex login on disk, or "" when signed out."""
+    try:
+        with open(claude_turn.CODEX_HOME / "auth.json") as handle:
+            return (json.load(handle).get("tokens") or {}).get("access_token") or ""
+    except FileNotFoundError:
+        return ""
+
+
+async def reload_login():
+    """Make Codex's shared background service read auth.json again.
+
+    The service never notices a `codex login`, so after a logout it goes on sending requests
+    without a login. Listing the apps is the one call that makes it read the file. The new
+    login cancels whatever it is sending at that moment, so answer Codex first.
+    """
+    socket = str(claude_turn.CODEX_HOME / "app-server-control/app-server-control.sock")
+    calls = (
+        # Codex takes this client name for its own and changes nothing else because of it.
+        {"id": "login-1", "method": "initialize", "params": {"clientInfo": {"name": "codex_app_server_daemon", "version": "0"}}},
+        {"id": "login-2", "method": "app/list", "params": {"forceRefetch": True}},
+    )
+    try:
+        reader, writer = await asyncio.open_unix_connection(socket, limit=2**24)
+        try:
+            key = base64.b64encode(os.urandom(16)).decode()
+            writer.write(
+                "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n"
+                f"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {key}\r\n\r\n".encode()
+            )
+            await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 60)
+            for call in calls:
+                # One WebSocket text frame. Padding to 126 bytes keeps the length field at one size.
+                data = json.dumps(call).encode().ljust(126)
+                writer.write(b"\x81\xfe" + len(data).to_bytes(2, "big") + bytes(4) + data)
+                await asyncio.wait_for(reader.readuntil(call["id"].encode()), 60)
+        finally:
+            writer.close()
+        print("Codex had no login in memory; it has read auth.json again", file=sys.stderr, flush=True)
+    except Exception as error:
+        print(f"could not reload Codex's login: {error!r}", file=sys.stderr, flush=True)
 
 
 async def handle(reader, writer):
+    login_lost = False
     try:
         first, headers, fields, body = await read_request(reader)
         method, target, _ = first.split(" ", 2)
@@ -469,8 +508,19 @@ async def handle(reader, writer):
             if fields.get("content-encoding") == "zstd":
                 plain = zstandard.ZstdDecompressor().decompressobj().decompress(body)
             parsed = json.loads(plain)
+            token, sent = login_token(), fields.get("authorization", "")
+            login_lost = bool(token and not sent)
             if parsed.get("model") in MODELS:
-                if not authorized(fields):
+                if not sent:
+                    stream = Stream(writer)
+                    await stream.start()
+                    return await stream.fail(
+                        "Codex had lost its sign-in. It is back now: send your message again. "
+                        "If you keep seeing this, reopen this Codex window." if token else
+                        "Codex is signed out. Open a new codex window, sign in there, then send your message again."
+                    )
+                # Claude can edit files, so accept only Codex itself, proven by its own login token.
+                if not token or not hmac.compare_digest(sent.encode(), f"Bearer {token}".encode()):
                     return await respond(writer, "401 Unauthorized", b'{"error":{"message":"Not signed in to Codex"}}')
                 items = parsed.get("input") or [{}]
                 kind = json.loads(fields.get("x-codex-turn-metadata", "{}")).get("request_kind", "turn")
@@ -490,6 +540,9 @@ async def handle(reader, writer):
             await respond(writer, "502 Bad Gateway", json.dumps({"error": {"message": f"Claude gateway: {error}"}}).encode())
     finally:
         writer.close()
+        if login_lost:
+            await asyncio.sleep(1)  # let Codex show the answer first
+            await reload_login()
 
 
 async def main():
