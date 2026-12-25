@@ -5,6 +5,8 @@ description: Hand the current Codex chat to Claude Code and bring its answer bac
 
 # Claude in this chat
 
+This is for GPT models. If you are Claude, skip it and do the task yourself.
+
 Claude Code keeps one persistent session per Codex chat. The script sends Claude
 every chat message it has not seen yet, ending with the user's latest message,
 so do not summarize or restate the request yourself.
@@ -22,6 +24,8 @@ Never write a reply that could be mistaken for Claude's when the script did not 
 
    If the user named a model or effort, append it: `--model sonnet`, `--effort high`.
    Both stay in force for this chat until changed. Never copy the GPT model or effort into these options.
+   The script needs network access and writes outside the workspace. If this chat is
+   sandboxed, request permission to run it outside the sandbox from the start.
 2. Claude may edit files and can run for many minutes with no output. Keep waiting on
    the same command with the longest wait available. Do not start a second run, and
    do not edit files in the workspace while it runs.

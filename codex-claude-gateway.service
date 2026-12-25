@@ -1,6 +1,8 @@
 [Unit]
 Description=Adds Claude models to Codex's /model menu (switch: claude-in-codex on|off)
 StartLimitIntervalSec=0
+# Without codex-chatgpt-web it cannot run and would restart without end.
+ConditionPathExists=%h/.codex-chatgpt-web/codex/integration-journal.json
 
 [Service]
 ExecStart=/usr/bin/python3 -B %h/.codex/skills/claude/scripts/claude_gateway.py
@@ -9,6 +11,8 @@ Restart=always
 RestartSec=1
 # GPT waits for the restart too, so do not give a stuck leftover command the default 90 s.
 TimeoutStopSec=15
+# One command that runs out of memory must not end every chat's turn.
+OOMPolicy=continue
 
 [Install]
 WantedBy=default.target

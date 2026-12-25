@@ -7,9 +7,10 @@ fail() { echo "$1" >&2; exit 1; }
 /usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' || fail "Needs /usr/bin/python3 3.10 or newer."
 /usr/bin/python3 -c 'import zstandard' 2>/dev/null || fail "Needs the Python package zstandard (Ubuntu: sudo apt install python3-zstandard)."
 [ -x ~/.local/bin/claude ] || fail "Needs Claude Code at ~/.local/bin/claude, signed in with your plan."
-[ -f ~/.codex/auth.json ] || fail "Needs Codex, signed in with ChatGPT."
+[ -f ~/.codex/auth.json ] || fail "Needs Codex, signed in with ChatGPT (no ~/.codex/auth.json found)."
 [ -f ~/.codex-chatgpt-web/codex/integration-journal.json ] || fail "Needs codex-chatgpt-web, set up and connected."
 systemctl --user show-environment >/dev/null || fail "Needs a systemd user session."
+/usr/bin/python3 -B skill/scripts/route.py idle  # the restart below would interrupt a running turn
 
 skill=~/.codex/skills/claude
 mkdir -p "$skill" ~/.local/bin ~/.config/systemd/user

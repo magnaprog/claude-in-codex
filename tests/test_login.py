@@ -10,7 +10,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-HOME = Path(tempfile.mkdtemp())
+FOLDER = tempfile.TemporaryDirectory()  # removed at the end
+SHORT = Path(FOLDER.name)
+HOME = SHORT / ("long" * 30)  # longer than a socket path may be; Codex links to a short one
 os.environ["CODEX_HOME"] = str(HOME)
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent.parent / "skill/scripts"))
@@ -48,13 +50,14 @@ async def ask(port, model, authorization=None):
     answer = (await reader.read()).decode()
     writer.close()
     received.clear()
-    await asyncio.sleep(1.3)  # the reload starts a second after the answer
+    await asyncio.gather(*asyncio.all_tasks() - {asyncio.current_task()})  # the reload starts a second after the answer
     return answer, list(received)
 
 
 async def main():
-    (HOME / "app-server-control").mkdir()
-    await asyncio.start_unix_server(service, HOME / "app-server-control/app-server-control.sock")
+    (HOME / "app-server-control").mkdir(parents=True)
+    await asyncio.start_unix_server(service, SHORT / "socket")
+    (HOME / "app-server-control/app-server-control.sock").symlink_to(SHORT / "socket")
     upstream = await asyncio.start_server(bridge, "127.0.0.1", 0)
     claude_gateway.upstream = lambda: upstream.sockets[0].getsockname()
     gateway = await asyncio.start_server(claude_gateway.handle, "127.0.0.1", 0)
@@ -67,7 +70,7 @@ async def main():
 
     (HOME / "auth.json").write_text(json.dumps({"tokens": {"access_token": "secret"}}))
     answer, calls = await ask(port, claude)
-    assert "send your message again" in answer and calls == reloaded, (answer, calls)
+    assert "reading it again" in answer and calls == reloaded, (answer, calls)
     answer, calls = await ask(port, gpt)
     assert answer.endswith("bridge") and calls == reloaded, (answer, calls)
 

@@ -1,34 +1,88 @@
 # Claude in Codex
 
 Pick Claude in Codex's own `/model` menu, in the same chat, with plain `codex`.
-Claude turns run the official `claude` program, so they use your Claude plan and not
-an API key. GPT and Claude can take turns in one chat.
+A local gateway runs Claude's turns with the official `claude` program, so they use your
+Claude plan and not an API key. GPT and Claude can take turns in one chat.
 
 ## Install
 
-Needs Linux with systemd, Codex signed in with ChatGPT, Claude Code signed in at
-`~/.local/bin/claude`, [codex-chatgpt-web](https://github.com/miuuyy/codex-chatgpt-web)
-set up and connected, and the Python package `zstandard`.
+Needs Linux with systemd, Codex signed in with ChatGPT, Claude Code 2.1.354 or later at
+`~/.local/bin/claude` and signed in with your plan, the Python package `zstandard`, and
+[codex-chatgpt-web](https://github.com/miuuyy/codex-chatgpt-web) set up and connected. Its
+app is called Codex Web GPT, and messages here call it the bridge.
 
 ```
 ./install.sh      # also updates an existing install
 ./uninstall.sh
 ```
 
-Tested on Ubuntu 24.04 with Codex 0.180.0 (also open 0.179.0 windows),
-Claude Code 2.1.357 and codex-chatgpt-web 5.0.8.
+Both refuse while GPT is answering or Claude works in a chat, because they would interrupt it.
+
+Tested on Ubuntu 24.04 with Codex 0.180.0, Claude Code 2.1.358 and codex-chatgpt-web 5.0.8.
 
 ## Use
 
 | To do this | Do this |
 |---|---|
-| Switch model and effort | `/model`, then `s` for this session or Enter to save it as the default for every new chat |
-| Compact | `/compact`; the selected model does it |
-| Check, stop or restart | `claude-in-codex status`, `off`, `on` |
+| Switch model and effort | `/model`, then `s` for this session or Enter to save it as the default for every new chat. In a running chat, a change of effort alone is never saved |
+| Compact | `/compact`; the selected model does it, as with GPT |
+| Correct Claude while it works | Press Enter to send. Claude stops, keeps its work so far, and goes on with your message |
+| Send a message once the turn is done | Press Tab instead, keep the window open and close any `/side` chat |
+| Ask something without stopping Claude | `/side` |
+| Let Claude work without the window | `/quit` |
 | Ask Claude once without switching | `!ask-claude "question"` or `$claude question` |
+| Check, stop or start the gateway | `claude-in-codex status`, `off`, `on` |
 
-If Claude is missing from the menu, send one GPT message or wait 5 minutes (Codex caches
-the list), then reopen the chat. After a codex-chatgpt-web update, run `claude-in-codex on`.
+Claude's models are at the end of the menu, so scroll down. If they are missing, send one GPT
+message or wait 5 minutes, then open the menu again. Codex caches the list.
+
+## Usage limits
+
+When your Claude plan reaches a limit, the turn stays open and shows `Claude usage limit,
+continues at 04:50`. Claude goes on by itself after the reset, or within 10 minutes if the
+limit is lifted earlier, for example by an upgrade. You can quit Codex in the meantime, but do
+not log out of the computer, and leave it on and awake: time asleep does not count.
+
+Press Esc to end the wait. To switch to GPT, do that first: until then your messages still go
+to Claude. GPT sees what Claude wrote in the chat, but not its commands and edits, so tell it
+to look at the changed files.
+
+If the reset is more than 24 hours away, the turn ends with Claude's message instead. Send
+`continue` after the reset. `/compact`, `!ask-claude`, `$claude` and Claude subagents of a GPT
+chat end that way at every limit, because Codex could not show the wait. `codex exec` does
+wait, but prints nothing meanwhile.
+
+Claude also keeps trying while its API is overloaded, and for about 3 hours while it is down
+or out of reach. Esc ends that as well.
+
+[unsnooze](https://github.com/saaranshM/unsnooze), an optional tool that resumes chats after
+a reset, would open Claude's session in a second window (see Limits). If you have it, the
+gateway cancels its resume for a chat whenever Claude takes a turn there.
+
+## Permissions
+
+| Codex chat | What Claude may do |
+|---|---|
+| Full access | Whatever your Claude settings allow |
+| Workspace write | Read and edit files in the project, and run commands that your Claude settings allow |
+| Read only | Read files in the project, and run commands that your Claude settings allow. File editing tools are off |
+
+Nobody can approve anything here, so what Claude Code would ask about is refused. With its
+default settings that is every edit and most commands in a full-access chat. To allow them,
+set `permissions.defaultMode` in `~/.claude/settings.json`, for example to `auto`.
+
+In the other two, Claude Code runs a command without an allow rule only if it knows it to be
+harmless, such as `ls`, and in a workspace-write chat also `mkdir`, `cp`, `rm` and the like on
+the project's files. Claude ignores the project's own Claude settings, hooks, MCP servers and
+skills there, but reads its `AGENTS.md` and `CLAUDE.md`. Outside the project it can read the
+Codex chat files, every `AGENTS*.md`, `CLAUDE.md` and folder named `skills`, pasted images,
+and any file named with `@` in the chat, such as `@~/notes.txt`.
+Your own Codex permission profiles are not applied: Claude follows the closest of the three
+rows, so it can read or change files that such a profile protects.
+
+In Codex's Plan mode Claude cannot edit files, but in a full-access chat a command it runs
+still can. `!ask-claude` and `$claude` do not apply the chat's limits; your Claude settings
+count there.
 
 ## How it works
 
@@ -38,52 +92,71 @@ codex -> gateway (port from config.toml) -> codex-chatgpt-web (neighbour port) -
              +-> claude -p --resume <chat id>      (only for Claude models)
 ```
 
-- **The two ports are swapped, and `config.toml` is never edited.** codex-chatgpt-web
-  reports an error if anything else changes its URL there. Open chats and the Codex daemon
-  also keep their connection, so nothing needs a restart.
-- **No Claude credential is read or forwarded.** Proxies that reuse the plan login are
-  against [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance).
-- **One Claude session per Codex chat**, with the same ID. Claude is sent only the
-  messages it has not seen, so its prompt cache keeps working.
-- **Compaction uses the selected model and effort**, as Codex does for GPT. It runs Claude
-  Code's `/compact` in the same session, which can read the chat from cache. The summary
-  goes back in codex-chatgpt-web's plain-text format, which GPT models can read.
-- **Only Codex can start Claude.** Requests need Codex's own login token. A read-only
-  Codex chat gives Claude no write access; a full-access chat uses your Claude settings.
-- **A lost login repairs itself.** All Codex windows share one background service, and it
-  does not notice `codex login`. When a message arrives without a login, the gateway makes
-  the service read `auth.json` again. A Claude chat then asks you to send the message again.
-- **Claude's background agents can finish.** The turn stays open until they are done. Claude
-  Code alone would stop them after 10 minutes. Esc still ends the turn.
+- The bridge moves to the neighbour port and the gateway takes its place. `config.toml` is never
+  edited, because codex-chatgpt-web reports an error if anything else changes its URL there. Open
+  chats and Codex's background server also keep their connection, so nothing needs a restart.
+- No Claude credential is read or forwarded. Proxies that reuse the plan login are against
+  [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance).
+- Only Codex can start Claude. Requests need Codex's own login token.
+- Each Codex chat has one Claude session, with the same ID. Claude is sent only the messages
+  it has not seen, so its prompt cache keeps working.
+- A lost login repairs itself. All Codex windows share one background server, and it does not
+  notice `codex login`. When a message arrives without a login, the gateway makes the server
+  read `auth.json` again. A Claude chat then asks you to send the message again.
+- A Codex update does not lose the turn. When Codex restarts its background server, it starts
+  the interrupted turn again by itself. Commands that were running are stopped.
 
 ## Limits
 
-- If the gateway stops, GPT stops too. systemd restarts it after 1 second, and
-  `claude-in-codex off` removes it from the path.
-- Claude's edits do not appear as Codex diffs, and pasted images do not reach Claude.
 - **Never open a chat's Claude session in a second window.** The two would split the work,
-  and closing that window later takes the chat back to where the window was. For a separate
-  copy, use `claude --resume <chat id> --fork-session`.
-- After a Claude usage limit resets, continue the chat yourself. unsnooze would open such a
-  second window, so the gateway cancels its resume for that chat.
-- Sending a message while Claude works stops its background agents. Their work so far is
-  saved, and Claude can resume them.
+  and closing that window can take the chat back to where the window was. While one is open,
+  the gateway refuses to start Claude and says how to end it. For a separate copy, use
+  `claude --resume <chat id> --fork-session`.
+- The turn stays open until Claude's background agents and commands are done. Esc or a new
+  message stops them. A background command also stops after 10 minutes, or after up to a day
+  if Claude asks for more time. For longer jobs, tell Claude to use
+  `setsid nohup systemd-run --user --scope ... &`. Without the `systemd-run` part they end
+  when the gateway restarts, also at an update or `off`.
+- If the gateway stops, GPT stops too. systemd restarts it within 1 to 16 seconds. If it does
+  not come back, `claude-in-codex off` makes Codex call codex-chatgpt-web directly.
+- After `off` or uninstalling, chats set to Claude cannot answer. Pick a GPT model with
+  `/model`, and press Enter to save it if Claude was your default.
+- Run `claude-in-codex off` before you update codex-chatgpt-web or change its settings, and
+  `on` afterwards. If you forgot `off`, run `on`, then restart Codex's background server with
+  `/daemon`. Otherwise Claude is missing from the menu and from open chats. If you remove
+  codex-chatgpt-web, run `./uninstall.sh` too.
+- Claude runs in a systemd service, which does not read your `~/.bashrc`. If Claude does not get
+  the programs your terminal has, such as `node` from nvm, or needs a variable such as
+  `HTTPS_PROXY` or `CLAUDE_CONFIG_DIR`, run `systemctl --user edit codex-claude-gateway`, add
+  `[Service]` and lines like `Environment="PATH=<what echo $PATH prints>"`, then run
+  `./install.sh` again.
+- Codex goals (`/goal`) do not run on Claude models. Pick a GPT model for them.
+- Codex's `developer_instructions` setting, also in the file of a custom agent, does not reach
+  Claude. Put such rules in `AGENTS.md` or in the task.
+- Codex's automatic recaps of Claude chats use a GPT model.
+- GPT can pick a Claude model for its subagents, which counts against your Claude plan. To
+  prevent that, forbid it in `AGENTS.md`. Such a subagent gets its task, but not the earlier
+  chat.
+- Claude's edits do not appear as Codex diffs. In a Git repository, `/diff` shows them with
+  all other uncommitted changes.
+- Codex stops `!` commands after one hour. For long work pick Claude in `/model`, not
+  `!ask-claude`.
 - Chats compacted by Claude need codex-chatgpt-web to stay connected, because OpenAI
   cannot read that summary format directly.
-- It reads Codex's internal files, so a Codex update can break it. Start with
-  `state_5.sqlite` (`threads.rollout_path`), `history_base` and `turn_context` in the
-  rollouts, and `journalctl --user -u codex-claude-gateway`.
-- New Claude models must be added to `MODELS` in `skill/scripts/claude_gateway.py`.
+- Deleting a chat in Codex does not delete Claude's copies, and neither does uninstalling:
+  `~/.local/state/codex-claude/<chat id>/` and `~/.claude/projects/*/<chat id>*`.
+- The gateway reads Codex's internal files, so a Codex update can break it. If that happens,
+  start with `state_5.sqlite` (`threads.rollout_path`), `history_base` and `turn_context` in
+  the rollouts, and `journalctl --user -u codex-claude-gateway -t python3 -t systemd`.
+- New Claude models must be added to `MODELS` in `skill/scripts/claude_gateway.py`. Then run
+  `./install.sh`, send one GPT message and open the menu again.
 
-## Files
+## Testing
 
-| File | Purpose |
-|---|---|
-| `skill/scripts/claude_gateway.py` | The gateway: model list, Claude turns, compaction |
-| `skill/scripts/claude_turn.py` | Reads the Codex chat and builds Claude's command; also `ask-claude` |
-| `skill/scripts/route.py` | `claude-in-codex on`, `off`, `status` |
-| `skill/SKILL.md` | The `$claude` skill |
-
-`python3 tests/test_login.py` checks the login handling. To test other changes, use a
-separate `CODEX_HOME` and `CODEX_CHATGPT_WEB_HOME` with a stand-in server. Real GPT turns
-cost usage, and blind keystrokes can open real chats.
+`python3 tests/test_login.py` and `python3 tests/test_turns.py` check the gateway with
+stand-ins and change nothing outside a temporary folder. To test with Codex itself, start both
+the gateway and Codex's background server with a separate `HOME`, `CODEX_HOME` and
+`CODEX_CHATGPT_WEB_HOME`, a stand-in server, and a stand-in `claude` in that home's
+`.local/bin`. Do not run `install.sh`, `uninstall.sh` or `claude-in-codex on` or `off` that
+way: `systemctl --user` still controls your real gateway. Real turns use up your GPT or Claude
+limits.
