@@ -1,15 +1,21 @@
 # Claude in Codex
 
+Independent project, not affiliated with, endorsed by or sponsored by Anthropic or OpenAI.
+
 Pick Claude in Codex's own `/model` menu, in the same chat, with plain `codex`.
-A local gateway runs Claude's turns with the official `claude` program, so they use your
-Claude plan and not an API key. GPT and Claude can take turns in one chat.
+A local gateway runs Claude's turns with the official `claude` program that you installed, so
+they use its login, such as your Claude plan. GPT and Claude can take turns in one chat.
 
 ## Install
 
 Needs Linux with systemd, Codex signed in with ChatGPT, Claude Code 2.1.354 or later at
-`~/.local/bin/claude` and signed in with your plan, the Python package `zstandard`, and
+`~/.local/bin/claude` and signed in, the Python package `zstandard`, and
 [codex-chatgpt-web](https://github.com/miuuyy/codex-chatgpt-web) set up and connected. Its
 app is called Codex Web GPT, and messages here call it the bridge.
+
+That app also offers models ending in `(Web)`. They automate the ChatGPT website, which
+OpenAI's [terms](https://openai.com/policies/terms-of-use/) restrict. This project does not
+need them, but the app's setup asks you to send one test message that way.
 
 ```
 ./install.sh      # also updates an existing install
@@ -95,8 +101,13 @@ codex -> gateway (port from config.toml) -> codex-chatgpt-web (neighbour port) -
 - The bridge moves to the neighbour port and the gateway takes its place. `config.toml` is never
   edited, because codex-chatgpt-web reports an error if anything else changes its URL there. Open
   chats and Codex's background server also keep their connection, so nothing needs a restart.
-- No Claude credential is read or forwarded. Proxies that reuse the plan login are against
-  [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance).
+- No Claude credential is read or forwarded. You sign in to Claude Code yourself. Today
+  `claude -p` [draws from your plan's limits](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan),
+  but for third-party tools Anthropic
+  [prefers API keys](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account)
+  and may change what a plan covers. To use a key, set `apiKeyHelper` in
+  `~/.claude/settings.json`. The variable `ANTHROPIC_API_KEY` is ignored, so that a key meant
+  for other programs is not billed.
 - Only Codex can start Claude. Requests need Codex's own login token.
 - Each Codex chat has one Claude session, with the same ID. Claude is sent only the messages
   it has not seen, so its prompt cache keeps working.
@@ -160,3 +171,16 @@ the gateway and Codex's background server with a separate `HOME`, `CODEX_HOME` a
 `.local/bin`. Do not run `install.sh`, `uninstall.sh` or `claude-in-codex on` or `off` that
 way: `systemctl --user` still controls your real gateway. Real turns use up your GPT or Claude
 limits.
+
+## License
+
+Free for noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE.md), for
+example for study and hobby projects, and for charities, schools, universities and government
+offices. Work for a business or for paying clients is commercial use and needs separate
+permission from the owner.
+
+If you send a change, you allow the owner to use it and to license it to others under any
+terms, including commercial ones.
+
+You use this project with your own accounts, so the terms of Anthropic and OpenAI apply to
+you. Neither company has reviewed it.
