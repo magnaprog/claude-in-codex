@@ -444,6 +444,11 @@ async def check_other_requests():
     assert f"claude stop {chat.id}" in claude_turn.in_use(chat.id)
     record.write_text(json.dumps({**entry, "procStart": "1"}))  # that process ID belongs to another program now
     assert not claude_turn.in_use(chat.id)
+    # One that has left the list but still runs; a fork writes to another session.
+    for option, busy in (("--resume", True), ("--fork-session", False)):
+        words = [str(claude_turn.CLAUDE), "-p", "-c", "read", chat.id, option]
+        with subprocess.Popen(words, executable="/bin/bash", stdin=subprocess.PIPE):
+            assert bool(claude_turn.in_use(chat.id)) == busy, option
 
 
 def check_options():

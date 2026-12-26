@@ -1,10 +1,10 @@
-# Claude in Codex
+# Ask Either
 
 Independent project, not affiliated with, endorsed by or sponsored by Anthropic or OpenAI.
 
-Pick Claude in Codex's own `/model` menu, in the same chat, with plain `codex`.
-A local gateway runs Claude's turns with the official `claude` program that you installed, so
-they use its login, such as your Claude plan. GPT and Claude can take turns in one chat.
+Ask either GPT or Claude in one Codex chat. You pick who answers next in Codex's own `/model`
+menu, with plain `codex`. A local gateway runs Claude's turns with the official `claude` program
+that you installed, so they use its login, such as your Claude plan.
 
 ## Install
 
@@ -24,6 +24,9 @@ need them, but the app's setup asks you to send one test message that way.
 
 Both refuse while GPT is answering or Claude works in a chat, because they would interrupt it.
 
+Until 25 December 2026 this project was called `claude-in-codex`. If you have it under that name,
+run `git pull` and `./install.sh`: your chats and settings stay, and the command is now `ask-either`.
+
 Tested on Ubuntu 24.04 with Codex 0.180.0, Claude Code 2.1.358 and codex-chatgpt-web 5.0.8.
 
 ## Use
@@ -37,7 +40,7 @@ Tested on Ubuntu 24.04 with Codex 0.180.0, Claude Code 2.1.358 and codex-chatgpt
 | Ask something without stopping Claude | `/side` |
 | Let Claude work without the window | `/quit` |
 | Ask Claude once without switching | `!ask-claude "question"` or `$claude question` |
-| Check, stop or start the gateway | `claude-in-codex status`, `off`, `on` |
+| Check, stop or start the gateway | `ask-either status`, `off`, `on` |
 
 Claude's models are at the end of the menu, so scroll down. If they are missing, send one GPT
 message or wait 5 minutes, then open the menu again. Codex caches the list.
@@ -125,20 +128,18 @@ codex -> gateway (port from config.toml) -> codex-chatgpt-web (neighbour port) -
   `claude --resume <chat id> --fork-session`.
 - The turn stays open until Claude's background agents and commands are done. Esc or a new
   message stops them. A background command also stops after 10 minutes, or after up to a day
-  if Claude asks for more time. For longer jobs, tell Claude to use
-  `setsid nohup systemd-run --user --scope ... &`. Without the `systemd-run` part they end
-  when the gateway restarts, also at an update or `off`.
-- If the gateway stops, GPT stops too. systemd restarts it within 1 to 16 seconds. If it does
-  not come back, `claude-in-codex off` makes Codex call codex-chatgpt-web directly.
+  if Claude asks for more time. For longer jobs, tell Claude to use `setsid -f nohup ...`.
+- If the gateway stops, GPT stops too. systemd restarts it within about 2 seconds. If it does
+  not come back, `ask-either off` makes Codex call codex-chatgpt-web directly.
 - After `off` or uninstalling, chats set to Claude cannot answer. Pick a GPT model with
   `/model`, and press Enter to save it if Claude was your default.
-- Run `claude-in-codex off` before you update codex-chatgpt-web or change its settings, and
+- Run `ask-either off` before you update codex-chatgpt-web or change its settings, and
   `on` afterwards. If you forgot `off`, run `on`, then restart Codex's background server with
   `/daemon`. Otherwise Claude is missing from the menu and from open chats. If you remove
   codex-chatgpt-web, run `./uninstall.sh` too.
-- Claude runs in a systemd service, which does not read your `~/.bashrc`. If Claude does not get
+- Claude is started by a systemd service, which does not read your `~/.bashrc`. If Claude does not get
   the programs your terminal has, such as `node` from nvm, or needs a variable such as
-  `HTTPS_PROXY` or `CLAUDE_CONFIG_DIR`, run `systemctl --user edit codex-claude-gateway`, add
+  `HTTPS_PROXY` or `CLAUDE_CONFIG_DIR`, run `systemctl --user edit ask-either`, add
   `[Service]` and lines like `Environment="PATH=<what echo $PATH prints>"`, then run
   `./install.sh` again.
 - Codex goals (`/goal`) do not run on Claude models. Pick a GPT model for them.
@@ -158,7 +159,7 @@ codex -> gateway (port from config.toml) -> codex-chatgpt-web (neighbour port) -
   `~/.local/state/codex-claude/<chat id>/` and `~/.claude/projects/*/<chat id>*`.
 - The gateway reads Codex's internal files, so a Codex update can break it. If that happens,
   start with `state_5.sqlite` (`threads.rollout_path`), `history_base` and `turn_context` in
-  the rollouts, and `journalctl --user -u codex-claude-gateway -t python3 -t systemd`.
+  the rollouts, and `journalctl --user -u ask-either -t python3 -t systemd`.
 - New Claude models must be added to `MODELS` in `skill/scripts/claude_gateway.py`. Then run
   `./install.sh`, send one GPT message and open the menu again.
 
@@ -168,7 +169,7 @@ codex -> gateway (port from config.toml) -> codex-chatgpt-web (neighbour port) -
 stand-ins and change nothing outside a temporary folder. To test with Codex itself, start both
 the gateway and Codex's background server with a separate `HOME`, `CODEX_HOME` and
 `CODEX_CHATGPT_WEB_HOME`, a stand-in server, and a stand-in `claude` in that home's
-`.local/bin`. Do not run `install.sh`, `uninstall.sh` or `claude-in-codex on` or `off` that
+`.local/bin`. Do not run `install.sh`, `uninstall.sh` or `ask-either on` or `off` that
 way: `systemctl --user` still controls your real gateway. Real turns use up your GPT or Claude
 limits.
 

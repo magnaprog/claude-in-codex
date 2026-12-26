@@ -1,4 +1,4 @@
-Required Notice: Copyright 2026 magnaprog (https://github.com/magnaprog/claude-in-codex)
+Required Notice: Copyright 2026 magnaprog (https://github.com/magnaprog/ask-either)
 
 # PolyForm Noncommercial License 1.0.0
 

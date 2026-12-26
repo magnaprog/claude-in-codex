@@ -28,7 +28,7 @@ from pathlib import Path
 HOME = Path.home()
 CODEX_HOME = Path(os.environ.get("CODEX_HOME") or HOME / ".codex")
 CLAUDE_HOME = Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude")
-STATE_ROOT = HOME / ".local/state/codex-claude"
+STATE_ROOT = HOME / ".local/state/codex-claude"  # not renamed with the project: it holds the state of existing chats
 CLAUDE = HOME / ".local/bin/claude"
 INLINE_CHARS = 120_000  # about 30k tokens; the rest stays in transcript.md
 KINDS = {  # chat records that hold a message, and who wrote it (None: the model of that turn)
@@ -197,6 +197,9 @@ def existing(cwd):
     return cwd or os.path.expanduser("~")
 
 
+WORKING = "Claude is already working on this chat. If it hangs, end it with `kill -9 {}`, then send your message again."
+
+
 def in_use(thread):
     """Why Claude cannot take a turn now, or None. Two programs on one session split its work."""
     for path in (CLAUDE_HOME / "sessions").glob("*.json"):  # Claude Code keeps one per running program
@@ -218,7 +221,14 @@ def in_use(thread):
                 f"`kill -9 {entry['pid']}`, then send your message again. Closing it the normal way can "
                 "take this chat back to an earlier point."
             )
-        return "Claude is already working on this chat."
+        return WORKING.format(entry["pid"])
+    for path in glob.glob("/proc/[0-9]*/cmdline"):  # one that is ending has left that list, but can still write
+        try:
+            words = Path(path).read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if words[:2] == [str(CLAUDE).encode(), b"-p"] and thread.encode() in words and b"--fork-session" not in words:
+            return WORKING.format(path.split("/")[2])
     return None
 
 

@@ -18,7 +18,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
-SERVICE = "codex-claude-gateway"
+SERVICE = "ask-either"
 BRIDGE_HOME = Path(os.environ.get("CODEX_CHATGPT_WEB_HOME", Path.home() / ".codex-chatgpt-web"))
 CONFIG = BRIDGE_HOME / "config.json"
 JOURNAL = BRIDGE_HOME / "codex/integration-journal.json"
@@ -117,6 +117,7 @@ def settled(old, new):
 def on():
     front = codex_port()
     if get(front, "/claude-gateway/health") == b"ok":
+        service("enable")  # the copy that answers may be an old one that does not start at the next login
         return
     running = False
     if bridge_port() == front:
@@ -145,6 +146,8 @@ def off(expected=False):
     front, back = codex_port(), bridge_port()
     service("disable", "--now")
     if back != front:
+        if get(front, "/claude-gateway/health") == b"ok":  # started by hand, or left by an update that failed
+            sys.exit("Another copy of this gateway still holds Codex's port. Run install.sh again.")
         if (move_bridge(back, front) or expected) and not settled(back, front):
             sys.exit("The bridge did not come back. Restart Codex Web GPT.")
 
@@ -161,7 +164,7 @@ def status():
 if __name__ == "__main__":
     actions = {"on": on, "off": off, "status": status, "idle": require_idle}
     if len(sys.argv) != 2 or sys.argv[1] not in actions:
-        sys.exit("Usage: claude-in-codex on|off|status|idle")
+        sys.exit("Usage: ask-either on|off|status|idle\nTo choose who answers, type /model in Codex.")
     if not JOURNAL.exists():
         sys.exit("codex-chatgpt-web is not set up. If you removed it, run uninstall.sh of this tool too.")
     if sys.argv[1] == "off":

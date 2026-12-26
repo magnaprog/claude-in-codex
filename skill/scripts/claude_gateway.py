@@ -56,6 +56,13 @@ CODEX_BLOCKS = (  # how the texts begin that Codex itself puts under the user's 
 os.environ.setdefault("CLAUDE_CODE_RETRY_WATCHDOG", "1")
 os.environ.setdefault("CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS", "86400000")
 os.environ.setdefault("CLAUDE_CODE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS", "600000")
+# In the service's own group, a restart would end what every Claude left running, such as a browser, and one chat
+# out of memory would end them all. Delegate=yes: a command that runs out of memory does not end its Claude.
+# TimeoutStopSec: a leftover job that hangs holds up a logout for 15 s, not for the default 90 s.
+OWN_GROUP = "systemd-run --user --scope --quiet --collect --description=Claude".split()
+OWN_GROUP += ["--property=Delegate=yes", "--property=TimeoutStopSec=15"]
+if os.environ.get("SYSTEMD_EXEC_PID") != str(os.getpid()):  # not started by systemd, such as in a test
+    OWN_GROUP = []
 
 
 own_port = functools.cache(codex_port)  # open chats keep calling it after a bridge update gave Codex another one
@@ -438,7 +445,7 @@ async def compact(stream, thread, body, metadata):
 async def run_claude(stream, turn, tokens, quiet=False, wait=True):
     """Run one Claude turn. With `quiet`, return its summary text instead of streaming it."""
     process = await asyncio.create_subprocess_exec(
-        *turn.command, cwd=turn.cwd, limit=2**27, start_new_session=True,
+        *OWN_GROUP, *turn.command, cwd=turn.cwd, limit=2**27, start_new_session=True,
         preexec_fn=claude_turn.stop_with_parent, stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         # No wait where Codex shows no status: while it compacts, and in the subagents of a GPT chat.
@@ -560,7 +567,7 @@ async def claude(reader, writer, thread, body, metadata, compacting):
         except Exception as error:
             problem = f"{type(error).__name__}: {error}"  # repr() leaves out a file's name
             print(f"Claude turn failed: {problem}", file=sys.stderr, flush=True)
-            await stream.fail(f"Claude gateway error: {problem}")
+            await stream.fail(f"{SERVICE}: {problem}")
 
     # reader.read() returns when Codex hangs up (Esc), which cancels the work.
     await first_done(work(), heartbeat(), reader.read())
@@ -658,7 +665,7 @@ async def handle(reader, writer):
     except (Exception, SystemExit) as error:
         print(f"{error!r}", file=sys.stderr, flush=True)
         if not writer.is_closing():
-            await respond(writer, "502 Bad Gateway", json.dumps({"error": {"message": f"Claude gateway: {error}"}}).encode())
+            await respond(writer, "502 Bad Gateway", json.dumps({"error": {"message": f"{SERVICE}: {error}"}}).encode())
     finally:
         writer.close()
         if login_lost:
