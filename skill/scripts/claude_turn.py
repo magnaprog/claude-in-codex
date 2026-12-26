@@ -327,6 +327,14 @@ def build_prompt(chain, rows, seen, rewound, transcript, message, unrecorded):
     return "\n\n---\n\n".join(parts), new[-1][0] if new else max(seen, 0)
 
 
+def default_model():
+    """What Claude Code starts new chats with, if the user has saved a choice."""
+    try:
+        return json.loads((CLAUDE_HOME / "settings.json").read_text()).get("model") or ""
+    except (OSError, ValueError):
+        return ""
+
+
 def prepare(thread, message="", model=None, effort=None, options=(), wait=0, compact=False, sent=()):
     """Return the Claude command for this chat's next turn.
 
@@ -388,6 +396,8 @@ def prepare(thread, message="", model=None, effort=None, options=(), wait=0, com
     cwd = existing(cwd)
     # Claude keeps a session's model on resume but not its effort, so effort is kept here.
     command = [*claude_command(), "--resume" if session else "--session-id", thread, *options]
+    if not model and not session and default_model().startswith("gpt-"):  # possible with this project's mod
+        model = "default"
     if model:
         command += ["--model", model]
     if effort:

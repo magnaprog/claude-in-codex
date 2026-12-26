@@ -1,0 +1,8 @@
+{
+  "name": "ask-either",
+  "description": "GPT models in Claude Code, on your ChatGPT plan",
+  "owner": { "name": "magnaprog" },
+  "plugins": [
+    { "name": "ask-either", "source": "./mod" }
+  ]
+}

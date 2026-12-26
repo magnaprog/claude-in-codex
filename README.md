@@ -2,13 +2,20 @@
 
 Independent project, not affiliated with, endorsed by or sponsored by Anthropic or OpenAI.
 
-Ask either GPT or Claude in one Codex chat. You pick who answers next in Codex's own `/model`
-menu, with plain `codex`. A local gateway runs Claude's turns with the official `claude` program
-that you installed, so they use its login, such as your Claude plan.
+Ask either GPT or Claude in one chat. You pick who answers next in the `/model` menu of the
+program you are in:
+
+- **Claude in Codex**, with plain `codex`. A local gateway runs Claude's turns with the official
+  `claude` program that you installed, so they use its login, such as your Claude plan. The rest of
+  this page is about this half.
+- **GPT in Claude Code**, with plain `claude`. A mod for Claude Code asks OpenAI on your ChatGPT
+  plan. It has [its own page](mod/README.md).
+
+Neither half needs the other.
 
 ## Install
 
-Needs Linux with systemd, Codex signed in with ChatGPT, Claude Code 2.1.354 or later at
+Claude in Codex needs Linux with systemd, Codex signed in with ChatGPT, Claude Code 2.1.354 or later at
 `~/.local/bin/claude` and signed in, the Python package `zstandard`, and
 [codex-chatgpt-web](https://github.com/miuuyy/codex-chatgpt-web) set up and connected. Its
 app is called Codex Web GPT, and messages here call it the bridge.

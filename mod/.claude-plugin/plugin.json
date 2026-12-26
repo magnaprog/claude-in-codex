@@ -1,0 +1,8 @@
+{
+  "name": "ask-either",
+  "description": "GPT models in Claude Code's /model menu, on your ChatGPT plan",
+  "author": { "name": "magnaprog" },
+  "repository": "https://github.com/magnaprog/ask-either",
+  "engines": { "claude-code": ">=2.1.358" },
+  "network": { "hosts": ["api.openai.com", "auth.openai.com"] }
+}

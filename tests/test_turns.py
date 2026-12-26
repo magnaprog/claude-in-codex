@@ -477,6 +477,19 @@ def check_options():
     assert size == claude_gateway.chat_tokens([user("hello"), {"type": "reasoning", "encrypted_content": "x" * 9000}])
 
 
+def check_default_model():
+    """`!ask-claude` has to reach Claude, also when Claude Code starts new chats with GPT."""
+    chat = Chat()
+    chat.model("gpt-6.2-sol")
+    chat.says("hello")
+    for saved, options in ("gpt-6.2-sol", ["--model", "default"]), ("opus", ["--session-id", chat.id]):
+        (HOME / ".claude/settings.json").write_text(json.dumps({"model": saved}))
+        turn = claude_turn.prepare(chat.id)
+        turn.release()
+        assert turn.command[-2:] == options, turn.command
+    (HOME / ".claude/settings.json").unlink()
+
+
 def check_idle():
     route.bridge_port, route.bridge = lambda: 1, lambda port: None
     route.require_idle()
@@ -508,6 +521,7 @@ async def main():
     os.environ["http_proxy"] = "http://127.0.0.1:9"  # must not be used for this computer's own ports
     assert await asyncio.to_thread(route.get, ask.port, "/claude-gateway/health") == b"ok"
     check_options()
+    check_default_model()
     check_idle()
     print("ok")
 
